@@ -60,7 +60,31 @@ plantilla local. Así el modo cloze **siempre** funciona offline. El endpoint
 Endpoint principal: `POST /api/generate-sentence` con
 `{ word, spanish?, definition? }` → `{ sentence, blankWord }`. Puerto configurable
 con `PORT` (por defecto 8787) y modelo con `GEMINI_MODEL`
-(por defecto `gemini-2.0-flash`).
+(por defecto `gemini-3.5-flash-lite`).
+
+## Despliegue en Vercel
+
+El frontend (estático) y el backend (como *serverless function*) se despliegan
+juntos en Vercel. La carpeta `api/` contiene las funciones que Vercel expone
+automáticamente en `/api/*` (las mismas rutas que usa el frontend):
+
+- `api/generate-sentence.js` → `POST /api/generate-sentence`
+- `api/health.js` → `GET /api/health`
+
+Pasos:
+
+1. En [vercel.com](https://vercel.com) → **Add New → Project** → importa el repo
+   de GitHub `vocablab`. Vercel detecta Vite y usa `npm run build` → `dist`
+   (ya fijado en `vercel.json`).
+2. En **Settings → Environment Variables** añade `GEMINI_API_KEY` con tu clave
+   de Google AI Studio (y opcionalmente `GEMINI_MODEL`). La clave vive **solo en
+   Vercel**, nunca en el código ni en el navegador.
+3. **Deploy**. Cada `git push` a `main` vuelve a desplegar.
+
+La carpeta local `server/` (Express) se mantiene solo para desarrollo; en
+producción se usan las funciones de `api/`. Sin `GEMINI_API_KEY` en Vercel, el
+modo cloze sigue funcionando con el *fallback* de frases guardadas/plantillas.
+
 
 ## Stack
 
