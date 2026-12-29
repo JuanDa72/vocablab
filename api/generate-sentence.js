@@ -15,7 +15,10 @@
  */
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
-const GEMINI_TIMEOUT_MS = 15_000
+const GEMINI_TIMEOUT_MS = 30_000
+/** Retry once on 503 (model overloaded) — it's usually transient. */
+const RETRY_ON_503 = 1
+const RETRY_DELAY_MS = 800
 
 function buildPrompt({ word, spanish, definition }) {
   const hints = []
@@ -106,23 +109,36 @@ export default async function handler(req, res) {
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent` +
     `?key=${encodeURIComponent(apiKey)}`
 
+  const payload = {
+    contents: [{ parts: [{ text: buildPrompt({ word, spanish, definition }) }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 200 },
+  }
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS)
 
   try {
-    const upstream = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt({ word, spanish, definition }) }] }],
-        generationConfig: { temperature: 0.9, maxOutputTokens: 200 },
-      }),
-    })
+    let upstream
+    // Retry on 503 (model overloaded), which is the common transient failure.
+    for (let attempt = 0; ; attempt++) {
+      upstream = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      })
+      if (upstream.status === 503 && attempt < RETRY_ON_503) {
+        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS))
+        continue
+      }
+      break
+    }
 
     if (!upstream.ok) {
       const detail = await upstream.text().catch(() => '')
-      return res.status(502).json({
+      // 503 → tell the client it's a transient overload (so it can suggest retry).
+      const status = upstream.status === 503 ? 503 : 502
+      return res.status(status).json({
         error: `Gemini request failed (${upstream.status}).`,
         detail: detail.slice(0, 500),
       })

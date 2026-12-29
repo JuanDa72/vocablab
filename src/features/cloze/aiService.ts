@@ -24,16 +24,24 @@ export interface ClozeSentence {
 
 /** Base path for the backend. Default works behind the Vite dev proxy. */
 const API_BASE = '/api'
-/** Abort the backend call if it takes too long. */
-const FETCH_TIMEOUT_MS = 12_000
+/** Abort the backend call if it takes too long (give Gemini room before fallback). */
+const FETCH_TIMEOUT_MS = 30_000
 
-/** A few simple templates; `{word}` is replaced with the target word. */
-const TEMPLATES: readonly string[] = [
-  'I need to {word} this before the end of the day.',
-  'She decided to {word} even though it was difficult.',
-  'Can you {word} it for me when you have a moment?',
-  'They always {word} together on the weekend.',
-  'We should {word} the plan before we continue.',
+/**
+ * Grammar-neutral templates. The target word is the answer; `{es}` is the
+ * Spanish translation used as a meaning anchor. These read sensibly whether the
+ * word is a verb, noun or adjective (unlike verb-shaped sentence templates,
+ * which turned nouns like "chickens" into nonsense). The first few avoid the
+ * translation in case none is stored.
+ */
+const TEMPLATES_WITH_TRANSLATION: readonly string[] = [
+  'The English word for «{es}» is {word}.',
+  'In Spanish, {word} means «{es}».',
+  'Complete the pair: {word} = «{es}».',
+]
+const TEMPLATES_PLAIN: readonly string[] = [
+  'Type the word: {word}.',
+  'The missing word is {word}.',
 ]
 
 /** Pick a stored example sentence that actually names the word, if any. */
@@ -48,9 +56,15 @@ function fromStored(word: WordEntry): ClozeSentence | null {
 }
 
 /** Build a template sentence. Always succeeds. */
+/** Build a template sentence. Always succeeds; grammar-neutral. */
 function fromTemplate(word: WordEntry): ClozeSentence {
-  const template = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)] ?? TEMPLATES[0]!
-  return { sentence: template.replace('{word}', word.english), blankWord: word.english, source: 'template' }
+  const es = word.spanish.trim()
+  // With a translation, prefer a meaning-anchored template (works for any part
+  // of speech); otherwise use a plain one.
+  const pool = es ? TEMPLATES_WITH_TRANSLATION : TEMPLATES_PLAIN
+  const template = pool[Math.floor(Math.random() * pool.length)] ?? pool[0]!
+  const sentence = template.replace('{word}', word.english).replace('{es}', es)
+  return { sentence, blankWord: word.english, source: 'template' }
 }
 
 /** Call the backend. Returns null on any failure so the caller can fall back. */

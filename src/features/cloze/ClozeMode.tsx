@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Check, Eye, Lightbulb, PencilLine, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Check, Eye, Lightbulb, PencilLine, RefreshCw, RotateCw, Sparkles, X } from 'lucide-react'
 import { Button, Card, Input } from '../../components/ui'
 import { useWords } from '../../lib/hooks/useWords'
 import { useRound } from '../../lib/hooks/useRound'
@@ -51,6 +51,9 @@ export function ClozeMode() {
   const [result, setResult] = useState<boolean | null>(null)
   const [hintLevel, setHintLevel] = useState(0)
   const [score, setScore] = useState({ correct: 0, total: 0, streak: 0 })
+  // Bumped to force a re-fetch of the sentence for the SAME word (the Regenerar
+  // button), so the user can ask Gemini for another sentence.
+  const [regenToken, setRegenToken] = useState(0)
 
   const ready = !loading && !error && round.remaining.length > 0
 
@@ -63,20 +66,20 @@ export function ClozeMode() {
   )
   const current = selected ?? firstPick
 
-  // Fetch a cloze sentence whenever the active word changes. This is a real
-  // async side effect (network/template), guarded so a late response for a
-  // stale word is ignored. The cloze result is set only in the async callback,
-  // so no derived state is set synchronously in the effect body.
+  // Fetch a cloze sentence whenever the active word changes OR the user asks to
+  // regenerate. This is a real async side effect (network/template), guarded so
+  // a late response for a stale word is ignored. The cloze result is set only in
+  // the async callback, so no derived state is set synchronously in the effect.
   useEffect(() => {
     if (!current) return
     let active = true
-    // Kick off in a microtask so no setState runs synchronously in the effect
-    // body (keeps oxlint's set-state-in-effect rule happy); this is a genuine
-    // async side effect, not derived state.
+    // A regeneration (regenToken > 0 for this word) always prefers AI so the
+    // user gets a fresh Gemini sentence rather than the same stored example.
+    const wantAI = preferAI || regenToken > 0
     Promise.resolve()
       .then(() => {
         if (active) setFetching(true)
-        return generateClozeSentence(current, { preferAI })
+        return generateClozeSentence(current, { preferAI: wantAI })
       })
       .then((c) => {
         if (active) setCloze(c)
@@ -87,7 +90,7 @@ export function ClozeMode() {
     return () => {
       active = false
     }
-  }, [current, preferAI])
+  }, [current, preferAI, regenToken])
 
   // The prompt (sentence with the blank) and the exact answer word.
   const clozeText = useMemo(() => {
@@ -119,7 +122,16 @@ export function ClozeMode() {
     setAnswer('')
     setResult(null)
     setHintLevel(0)
+    setRegenToken(0)
   }, [round.remaining, prioritizeDifficult])
+
+  // Ask for another sentence for the SAME word (prefers AI). Clears any answer.
+  const regenerate = useCallback(() => {
+    setAnswer('')
+    setResult(null)
+    setHintLevel(0)
+    setRegenToken((t) => t + 1)
+  }, [])
 
   const hint = useCallback(() => setHintLevel((l) => Math.min(l + 1, 2)), [])
 
@@ -233,9 +245,15 @@ export function ClozeMode() {
           ) : (
             <>
               <p className="text-lg leading-relaxed text-slate-100">{clozeText.prompt}</p>
-              <span className="text-[11px] uppercase tracking-wide text-slate-600">
-                Fuente: {SOURCE_LABEL[cloze.source]}
-              </span>
+              {cloze.source === 'template' ? (
+                <span className="text-[11px] uppercase tracking-wide text-amber-400">
+                  Fuente: plantilla · la IA no respondió, pulsa Regenerar
+                </span>
+              ) : (
+                <span className="text-[11px] uppercase tracking-wide text-slate-600">
+                  Fuente: {SOURCE_LABEL[cloze.source]}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -305,6 +323,15 @@ export function ClozeMode() {
                 title="Primero muestra la traducción, luego la primera letra"
               >
                 {hintLevel === 0 ? 'Pista' : hintLevel === 1 ? 'Otra pista' : 'Sin más pistas'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={regenerate}
+                disabled={fetching || !current}
+                leftIcon={<RotateCw size={18} />}
+                title="Pide otra frase a la IA para esta palabra"
+              >
+                Regenerar
               </Button>
             </>
           ) : (

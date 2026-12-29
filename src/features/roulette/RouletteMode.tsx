@@ -6,7 +6,7 @@
  * "Repasar" actions apply the SM-2 scheduler (src/lib/srs.ts) and persist the
  * updated stats through the hook's `updateWord`.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Dices, PartyPopper, RotateCcw, Sparkles } from 'lucide-react'
 import { Button, Card } from '../../components/ui'
@@ -29,6 +29,14 @@ export function RouletteMode() {
   const [rotation, setRotation] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [landed, setLanded] = useState<WordEntry | null>(null)
+  // Holds the pending spin timeout so it can be cleared on unmount / re-spin.
+  const spinTimeoutRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current)
+    }
+  }, [])
 
   // The wheel shows every word still in play this round (retired words drop out).
   // All of them spin; when there are too many to label legibly we hide the text
@@ -38,30 +46,36 @@ export function RouletteMode() {
 
   const spin = () => {
     if (spinning || segments.length === 0) return
+    // Clear any stale pending timeout defensively.
+    if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current)
     setLanded(null)
     const index = pickIndex(segments, prioritizeDifficult)
     if (index < 0) return
+    const chosen = segments[index] ?? null
     const target = computeLandingRotation(index, segments.length, rotation)
     setSpinning(true)
     setRotation(target)
-    window.setTimeout(() => {
+    spinTimeoutRef.current = window.setTimeout(() => {
+      spinTimeoutRef.current = null
       setSpinning(false)
-      setLanded(segments[index] ?? null)
+      setLanded(chosen)
     }, SPIN_MS)
   }
 
   const applyReview = async (word: WordEntry, known: boolean) => {
     // SM-2: "La sé" → high quality, "Repasar" → low quality (lapse).
     const nextStats = known ? reviewCorrect(word.stats) : reviewWrong(word.stats)
-    await updateWord(word.id, { stats: nextStats })
+    // Clear the card immediately so the "Girar" button is interactive again
+    // without waiting for the DB write to resolve.
     setLanded(null)
+    await updateWord(word.id, { stats: nextStats })
   }
 
   // "Retirar de la ronda": take the word out of this session (memory only, no
   // DB delete). Still records the review stats so progress isn't lost.
   const retireWord = async (word: WordEntry) => {
-    await applyReview(word, true)
     round.retire(word.id)
+    await applyReview(word, true)
   }
 
   if (loading) {

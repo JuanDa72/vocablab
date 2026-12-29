@@ -22,7 +22,10 @@ const PORT = Number(process.env.PORT) || 8787
 // is available to your key (run GET /v1beta/models to list them).
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
 // Request timeout for the upstream Gemini call.
-const GEMINI_TIMEOUT_MS = 15_000
+const GEMINI_TIMEOUT_MS = 30_000
+// Retry once on 503 (model overloaded) — usually transient.
+const RETRY_ON_503 = 1
+const RETRY_DELAY_MS = 800
 
 app.use(cors()) // dev-friendly: allow the Vite dev origin (and the proxy).
 app.use(express.json({ limit: '32kb' }))
@@ -109,20 +112,32 @@ app.post('/api/generate-sentence', async (req, res) => {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS)
 
+  const payload = {
+    contents: [{ parts: [{ text: buildPrompt({ word, spanish, definition }) }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 200 },
+  }
+
   try {
-    const upstream = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt({ word, spanish, definition }) }] }],
-        generationConfig: { temperature: 0.9, maxOutputTokens: 200 },
-      }),
-    })
+    let upstream
+    // Retry on 503 (model overloaded), the common transient failure.
+    for (let attempt = 0; ; attempt++) {
+      upstream = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      })
+      if (upstream.status === 503 && attempt < RETRY_ON_503) {
+        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS))
+        continue
+      }
+      break
+    }
 
     if (!upstream.ok) {
       const detail = await upstream.text().catch(() => '')
-      return res.status(502).json({
+      const status = upstream.status === 503 ? 503 : 502
+      return res.status(status).json({
         error: `Gemini request failed (${upstream.status}).`,
         detail: detail.slice(0, 500),
       })
