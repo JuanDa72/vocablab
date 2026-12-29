@@ -1,16 +1,21 @@
 # VocabLab
 
 App local-first para estudiar vocabulario personal inglés-español. Modo oscuro por
-defecto, sin backend (los datos viven en IndexedDB vía Dexie).
+defecto. Los datos viven en IndexedDB vía Dexie; el frontend no necesita servidor.
 
-> Estado: **Fase 1** — Gestor de Vocabulario funcional. Los demás modos (Ruleta,
-> Escucha, Rellenar Frase, Juegos) muestran un marcador "Próximamente".
+Hay además un **backend opcional** (`server/`) que solo sirve para generar frases
+de ejemplo con la IA de Google Gemini manteniendo la API key **en el servidor**
+(nunca en el navegador). El modo "Rellenar Frase" funciona igual sin backend ni
+key: usa los ejemplos guardados de cada palabra o, si no hay, plantillas locales.
+
+> Estado: **Fase 4** — Ruleta, Escucha, Rellenar Frase (cloze) y SM-2 completos.
 
 ## Requisitos
 
-- Node 18+ (probado con Node 22).
+- Node 18+ para el frontend. El backend requiere **Node 22+** (usa `fetch` global
+  y `node --env-file`).
 
-## Comandos
+## Comandos (frontend)
 
 ```bash
 npm install     # instalar dependencias (ya hecho)
@@ -20,6 +25,42 @@ npm run preview  # previsualizar el build
 npm run lint     # oxlint
 npx tsc --noEmit # comprobación estricta de tipos
 ```
+
+## Backend opcional (frases con IA)
+
+La API key de Gemini se guarda **solo en el servidor**, en `server/.env`, que está
+en `.gitignore` y **nunca se comitea**. El navegador llama a `/api/*`, que Vite
+redirige al backend (ver el proxy en `vite.config.ts`); la key no llega al cliente.
+
+```bash
+cd server
+npm install                 # instalar express + cors (ya hecho)
+cp .env.example .env         # crear tu .env
+#   edita server/.env y pon:  GEMINI_API_KEY=tu_clave
+npm start                    # arranca en http://localhost:8787
+```
+
+O, desde la raíz del proyecto (tras crear `server/.env`):
+
+```bash
+npm run server   # node --env-file=server/.env server/index.js
+```
+
+En desarrollo, abre dos terminales: una con `npm run dev` (frontend) y otra con el
+backend. Comprueba el backend con `curl http://localhost:8787/api/health`
+→ `{"ok":true}`.
+
+### Sin key / sin backend
+
+Si falta `GEMINI_API_KEY` el endpoint responde 503 y el frontend hace *fallback*
+automático: primero usa un ejemplo guardado de la palabra y, si no hay, una
+plantilla local. Así el modo cloze **siempre** funciona offline. El endpoint
+`GET /api/health` responde `{ ok: true }` aunque no haya key.
+
+Endpoint principal: `POST /api/generate-sentence` con
+`{ word, spanish?, definition? }` → `{ sentence, blankWord }`. Puerto configurable
+con `PORT` (por defecto 8787) y modelo con `GEMINI_MODEL`
+(por defecto `gemini-2.0-flash`).
 
 ## Stack
 
@@ -32,8 +73,9 @@ Dexie (IndexedDB) · lucide-react · framer-motion.
 src/
   types/            # modelo de dominio (WordEntry, WordStats, ...)
   lib/
-    srs.ts          # stats por defecto + estado de dominio (SM-2 listo para Fase 4)
+    srs.ts          # stats por defecto, estado de dominio y SM-2 (review/quality)
     ioFormats.ts    # JSON/CSV e importador rápido (funciones puras)
+    weightedPick.ts # selección de palabras ponderada por dificultad
     fileDownload.ts # descarga/lectura de archivos en el navegador
     cn.ts           # utilidad de clases
     hooks/useWords.ts
@@ -44,10 +86,16 @@ src/
   components/
     ui/             # primitivas reutilizables (Button, Input, Card, Modal, Badge, TabBar)
     Layout.tsx      # cabecera + tabs + contenido del modo activo
-    ComingSoon.tsx  # marcador "Próximamente"
   features/
     modes.tsx       # registro central de modos/pestañas
-    vocabulary/     # Gestor de Vocabulario (Fase 1)
+    vocabulary/     # Gestor de Vocabulario
+    roulette/       # Modo Ruleta (usa SM-2 al puntuar)
+    listening/      # Modo Escucha + validador tolerante a acentos
+    cloze/          # Modo Rellenar Frase (aiService, clozeText, ClozeMode)
+    games/          # Juegos
+server/             # backend opcional: proxy a Gemini (la key vive aquí)
+  index.js          # Express: /api/health + /api/generate-sentence
+  .env.example      # plantilla; copiar a .env (ignorado por git)
 ```
 
 ## Añadir un nuevo modo (pestaña)

@@ -28,11 +28,14 @@ export function TabBar({ tabs, activeId, onChange }: TabBarProps) {
         return (
           <button
             key={tab.id}
+            id={`tab-${tab.id}`}
             role="tab"
             aria-selected={active}
+            aria-controls={`panel-${tab.id}`}
             onClick={() => onChange(tab.id)}
             className={cn(
               'relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900',
               active ? 'text-white' : 'text-slate-400 hover:text-slate-200',
             )}
           >

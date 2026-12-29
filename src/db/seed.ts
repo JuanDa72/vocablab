@@ -3,7 +3,8 @@
  * exampleSentences (sentence + blankWord) so the later cloze/dictation phases
  * have real data to render. Runs only when the DB is empty.
  */
-import { bulkAdd, count, makeWordEntry } from './wordRepository'
+import { db } from './database'
+import { makeWordEntry } from './wordRepository'
 import type { NewWordInput } from './wordRepository'
 import type { WordEntry } from '../types'
 
@@ -97,10 +98,26 @@ const SEED_WORDS: NewWordInput[] = [
   },
 ]
 
-/** Seed the database if, and only if, it is currently empty. */
-export async function seedIfEmpty(): Promise<void> {
-  const existing = await count()
-  if (existing > 0) return
-  const entries: WordEntry[] = SEED_WORDS.map((w) => makeWordEntry(w))
-  await bulkAdd(entries)
+/**
+ * Seed the database if, and only if, it is currently empty.
+ *
+ * Safe to call concurrently: React StrictMode mounts effects twice in dev, so
+ * this can run from two overlapping renders at once. Two guards prevent the
+ * seed words from being inserted twice:
+ *  1. A module-level promise so parallel callers await the same operation.
+ *  2. A Dexie read/write transaction that re-checks `count()` inside the txn, so
+ *     only the first transaction to run actually inserts.
+ */
+let seedPromise: Promise<void> | null = null
+
+export function seedIfEmpty(): Promise<void> {
+  if (!seedPromise) {
+    seedPromise = db.transaction('rw', db.words, async () => {
+      const existing = await db.words.count()
+      if (existing > 0) return
+      const entries: WordEntry[] = SEED_WORDS.map((w) => makeWordEntry(w))
+      await db.words.bulkAdd(entries)
+    })
+  }
+  return seedPromise
 }

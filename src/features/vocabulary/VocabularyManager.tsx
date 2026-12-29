@@ -175,13 +175,16 @@ export function VocabularyManager() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar por dominio">
             {(['Todos', ...MASTERY_STATES] as MasteryFilter[]).map((state) => (
               <button
                 key={state}
+                type="button"
+                aria-pressed={masteryFilter === state}
                 onClick={() => setMasteryFilter(state)}
                 className={
                   'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ' +
+                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ' +
                   (masteryFilter === state
                     ? 'bg-indigo-600 text-white'
                     : 'bg-slate-800 text-slate-400 hover:text-slate-200')
@@ -195,12 +198,27 @@ export function VocabularyManager() {
 
         {/* Tag filter */}
         {allTags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button onClick={() => setTagFilter(null)}>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filtrar por etiqueta"
+          >
+            <button
+              type="button"
+              aria-pressed={tagFilter === null}
+              onClick={() => setTagFilter(null)}
+              className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+            >
               <Badge tone={tagFilter === null ? 'indigo' : 'slate'}>Todas las etiquetas</Badge>
             </button>
             {allTags.map((tag) => (
-              <button key={tag} onClick={() => setTagFilter(tag === tagFilter ? null : tag)}>
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={tag === tagFilter}
+                onClick={() => setTagFilter(tag === tagFilter ? null : tag)}
+                className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              >
                 <Badge tone={tag === tagFilter ? 'indigo' : 'slate'}>#{tag}</Badge>
               </button>
             ))}

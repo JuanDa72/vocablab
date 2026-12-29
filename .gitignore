@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+images/
+
+# Backend secrets — the Gemini API key lives here, never commit it.
+server/.env

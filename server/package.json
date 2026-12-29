@@ -1,0 +1,14 @@
+{
+  "name": "vocablab-server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Minimal backend that keeps the Gemini API key server-side and proxies cloze-sentence generation.",
+  "scripts": {
+    "start": "node --env-file=.env index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}
