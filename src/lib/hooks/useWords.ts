@@ -19,6 +19,8 @@ export interface UseWordsResult {
   removeWord: (id: string) => Promise<void>
   bulkAddInputs: (inputs: NewWordInput[]) => Promise<number>
   importEntries: (entries: WordEntry[], mode: 'merge' | 'replace') => Promise<void>
+  /** Delete every word. Destructive. */
+  clearAll: () => Promise<void>
 }
 
 export function useWords(): UseWordsResult {
@@ -96,6 +98,11 @@ export function useWords(): UseWordsResult {
     [refresh],
   )
 
+  const clearAll = useCallback(async () => {
+    await repo.clear()
+    await refresh()
+  }, [refresh])
+
   return {
     words,
     loading,
@@ -106,5 +113,6 @@ export function useWords(): UseWordsResult {
     removeWord,
     bulkAddInputs,
     importEntries,
+    clearAll,
   }
 }

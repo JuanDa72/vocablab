@@ -83,3 +83,8 @@ export async function replaceAll(entries: WordEntry[]): Promise<void> {
     await db.words.bulkAdd(entries)
   })
 }
+
+/** Delete every word. Destructive; used by the "delete all" action. */
+export async function clear(): Promise<void> {
+  await db.words.clear()
+}

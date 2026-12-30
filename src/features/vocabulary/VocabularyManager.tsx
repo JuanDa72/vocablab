@@ -7,6 +7,7 @@ import {
   ListPlus,
   Plus,
   Search,
+  Trash2,
   Upload,
 } from 'lucide-react'
 import { Badge, Button, Card, Input } from '../../components/ui'
@@ -36,6 +37,7 @@ export function VocabularyManager() {
     removeWord,
     bulkAddInputs,
     importEntries,
+    clearAll,
   } = useWords()
 
   const [query, setQuery] = useState('')
@@ -87,6 +89,17 @@ export function VocabularyManager() {
     const ok = window.confirm(`¿Eliminar "${word.english}"? Esta acción no se puede deshacer.`)
     if (!ok) return
     await removeWord(word.id)
+  }
+
+  const handleClearAll = async () => {
+    if (words.length === 0) return
+    const ok = window.confirm(
+      `¿Eliminar TODAS las ${words.length} palabras del vocabulario?\n\n` +
+        'Esta acción no se puede deshacer. Si quieres conservarlas, exporta primero a JSON.',
+    )
+    if (!ok) return
+    await clearAll()
+    flash('Se eliminaron todas las palabras. (Las de ejemplo volverán al recargar la página.)')
   }
 
   // ----- Export -----
@@ -157,6 +170,16 @@ export function VocabularyManager() {
               onClick={() => csvInputRef.current?.click()}
             >
               Importar CSV
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              leftIcon={<Trash2 size={15} />}
+              onClick={handleClearAll}
+              disabled={words.length === 0}
+              title="Eliminar todas las palabras del vocabulario"
+            >
+              Eliminar todas
             </Button>
           </div>
         </div>
